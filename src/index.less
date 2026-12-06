@@ -902,14 +902,6 @@ html[data-theme="dark"] .investments-scroll-fullscreen {
   border-bottom: 1px solid var(--ant-color-border-secondary, rgba(0, 0, 0, 0.08));
 }
 
-.investments-scale {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: 100%;
-  min-width: 0;
-}
-
 .investments-group {
   flex: 0 0 auto;
 }
@@ -1051,9 +1043,7 @@ html[data-theme="dark"] .investments-scroll-fullscreen {
   box-sizing: border-box;
   padding: 30px; /* ≈ 8 mm page margin */
   overflow: hidden;
-  background: #fff;
-  color: #111;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+  color: var(--ant-color-text, #111);
   transform-origin: top left;
 }
 
@@ -1088,11 +1078,6 @@ html[data-theme="dark"] .investments-scroll-fullscreen {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
-}
-
-/* The sheet is paper: keep it light even in dark mode. */
-html[data-theme="dark"] .investments-sheet {
-  color-scheme: light;
 }
 
 @media (max-width: 720px) {

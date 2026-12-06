@@ -1,12 +1,9 @@
 import {
   ArrowLeftOutlined,
-  FileOutlined,
   FullscreenExitOutlined,
   FullscreenOutlined,
-  ZoomInOutlined,
-  ZoomOutOutlined,
 } from "@ant-design/icons";
-import { Button, Empty, Slider, Space, Table, Typography } from "antd";
+import { Button, Empty, Space, Table, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { Dayjs } from "dayjs";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -100,18 +97,10 @@ export function sheetLayout(
   return best;
 }
 
-function withoutWidths<T>(columns: ColumnsType<T>): ColumnsType<T> {
-  return columns.map((column) => {
-    const { width: _width, ...rest } = column;
-    return "children" in column && column.children
-      ? { ...rest, children: withoutWidths(column.children) } as ColumnsType<T>[number]
-      : rest as ColumnsType<T>[number];
-  });
-}
-
-// A4 landscape at 96 dpi (297 × 210 mm) and the gap between tables on the sheet.
-const A4_WIDTH = 1123;
-const A4_HEIGHT = 794;
+// CSS uses 96 pixels per inch to resolve physical units on screen.
+const A4_WIDTH_MM = 297;
+const A4_HEIGHT_MM = 210;
+const CSS_PIXELS_PER_MM = 96 / 25.4;
 const SHEET_GAP = 16;
 
 export function investmentDuration(start: Dayjs, end: Dayjs) {
@@ -128,13 +117,10 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
   const sections = investmentSections(accounts, groups, today);
   const euro = new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR" });
   const rate = new Intl.NumberFormat("de-AT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const [scale, setScale] = useState(100);
   const [fullscreen, setFullscreen] = useState(false);
-  const [pageMode, setPageMode] = useState(true);
   const [layout, setLayout] = useState<SheetLayout | null>(null);
   const [preview, setPreview] = useState(1);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const grand = investmentGrandTotal(sections);
@@ -142,23 +128,24 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
 
   // Fit the A4 sheet into the visible area of the view.
   useLayoutEffect(() => {
-    if (!pageMode) return;
     const outer = scrollRef.current;
     if (!outer) return;
     const update = () => {
       const inset = fullscreen ? 76 : 32;
-      const next = Math.min((outer.clientWidth - 32) / A4_WIDTH, (outer.clientHeight - inset) / A4_HEIGHT);
+      const next = Math.min(
+        (outer.clientWidth - 32) / (A4_WIDTH_MM * CSS_PIXELS_PER_MM),
+        (outer.clientHeight - inset) / (A4_HEIGHT_MM * CSS_PIXELS_PER_MM),
+      );
       setPreview(Math.max(0.2, next));
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(outer);
     return () => observer.disconnect();
-  }, [pageMode, fullscreen]);
+  }, [fullscreen]);
 
   // Measure every group table at its natural size and choose how many go side by side.
   useLayoutEffect(() => {
-    if (!pageMode) return;
     const measure = measureRef.current;
     const area = areaRef.current;
     if (!measure || !area) return;
@@ -168,7 +155,7 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
     });
     // Leave a small safety margin for sub-pixel rounding of zoomed table rows.
     setLayout(sheetLayout(sizes, { width: area.clientWidth * 0.98, height: area.clientHeight * 0.97 }, SHEET_GAP));
-  }, [pageMode, sectionsKey]);
+  }, [sectionsKey]);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -185,7 +172,7 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
   }, [fullscreen]);
 
   const columnsFor = (section: { name: string; accounts: Investment[] }): ColumnsType<InvestmentRow> => [
-    { title: "Bank", dataIndex: "bank", key: "bank", width: "24%",
+    { title: "Bank", dataIndex: "bank", key: "bank",
       onHeaderCell: () => ({ className: "investments-bank-th" }),
       render: (_, row) => row.kind === "total" ? <strong>Summe</strong> : row.account.bankName },
     {
@@ -200,47 +187,32 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
         </span>
       ),
       children: [
-        { title: "EUR", key: "nominal", align: "right", width: "16%",
+        { title: "EUR", key: "nominal", align: "right",
           render: (_, row) => row.kind === "total" ? <strong>{euro.format(row.total)}</strong> : euro.format(row.account.nominal) },
-        { title: "Laufzeit", key: "dates", align: "center", width: "26%",
+        { title: "Laufzeit", key: "dates", align: "center",
           render: (_, row) => row.kind === "account" ? (
             <span className="investments-dates">
               {row.account.startDatum.format("DD.MM.YYYY")} – {row.account.endDatum.format("DD.MM.YYYY")}
               <span className="investments-duration">{investmentDuration(row.account.startDatum, row.account.endDatum)}</span>
             </span>
           ) : null },
-        { title: "Zinssatz", key: "rate", align: "right", width: "17%",
+        { title: "Zinssatz", key: "rate", align: "right",
           render: (_, row) => row.kind === "account" ? `${rate.format(row.account.zinssatz)} %` : null },
-        { title: "Effektivzinssatz", key: "effective", align: "right", width: "17%",
+        { title: "Effektivzinssatz", key: "effective", align: "right",
           render: (_, row) => row.kind === "account" ? `${rate.format(row.account.effektivzinssatz ?? row.account.zinssatz)} %` : null },
       ],
     },
   ];
 
-  const fitToWidth = () => {
-    const outer = scrollRef.current;
-    const inner = contentRef.current;
-    if (!outer || !inner) return;
-    const tables = Array.from(inner.querySelectorAll("table")) as HTMLElement[];
-    const factor = scale / 100;
-    const natural = tables.reduce((max, table) => Math.max(max, table.scrollWidth / factor), 0);
-    const available = outer.clientWidth - 32;
-    if (!natural || available <= 0) return;
-    const next = Math.floor((available / natural) * 100 / 10) * 10;
-    setScale(Math.min(200, Math.max(50, next)));
-  };
-
-  // On the A4 sheet columns size to their content: fixed percentages would inflate the
-  // natural table width and force the whole page to be scaled down.
-  const renderTable = (section: { name: string; accounts: Investment[] }, compact = false) => (
+  const renderTable = (section: { name: string; accounts: Investment[] }) => (
     <Table<InvestmentRow>
-      className={compact ? "table investments-table investments-table-compact" : "table investments-table"}
+      className="table investments-table"
       rowHoverable={false}
       dataSource={investmentRows([section])}
-      columns={compact ? withoutWidths(columnsFor(section)) : columnsFor(section)}
+      columns={columnsFor(section)}
       rowKey="key"
       pagination={false}
-      size={compact ? "small" : "middle"}
+      size="small"
       bordered
       locale={{ emptyText: "Keine laufenden Veranlagungen vorhanden" }}
       rowClassName={(row) => row.kind === "total" ? "investments-total" : ""}
@@ -257,18 +229,6 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
     </div>
   );
 
-  const pageToggle = (
-    <Button
-      size="small"
-      icon={<FileOutlined />}
-      type={pageMode ? "primary" : "default"}
-      onClick={() => setPageMode((value) => !value)}
-      aria-pressed={pageMode}
-    >
-      A4 quer
-    </Button>
-  );
-
   const fullscreenButton = (
     <Button
       size="small"
@@ -280,37 +240,13 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
     />
   );
 
-  const scaleControl = pageMode ? (
+  const layoutControls = (
     <Space className="investments-scale-control" size={8}>
       {layout ? (
         <Typography.Text type="secondary">
           {layout.columns.length} {layout.columns.length === 1 ? "Spalte" : "Spalten"} · Tabellen {Math.round(layout.scale * 100)} %
         </Typography.Text>
       ) : null}
-      {pageToggle}
-      {fullscreenButton}
-    </Space>
-  ) : (
-    <Space className="investments-scale-control" size={8}>
-      {pageToggle}
-      <Typography.Text type="secondary">Skalierung</Typography.Text>
-      <ZoomOutOutlined />
-      <Slider
-        min={50}
-        max={200}
-        step={10}
-        value={scale}
-        onChange={setScale}
-        ariaLabelForHandle="Skalierung der Tabelle"
-        tooltip={{ formatter: (value) => `${value} %` }}
-        style={{ width: 150, margin: 0 }}
-      />
-      <ZoomInOutlined />
-      <Typography.Text style={{ width: 48, textAlign: "right" }}>{scale} %</Typography.Text>
-      <Button size="small" onClick={fitToWidth}>An Breite anpassen</Button>
-      <Button size="small" type="link" onClick={() => setScale(100)} disabled={scale === 100}>
-        Zurücksetzen
-      </Button>
       {fullscreenButton}
     </Space>
   );
@@ -319,11 +255,11 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
     <>
       <div className="investments-measure" ref={measureRef} aria-hidden="true">
         {sections.map((section) => (
-          <section className="investments-group" key={section.name}>{renderTable(section, true)}</section>
+          <section className="investments-group" key={section.name}>{renderTable(section)}</section>
         ))}
       </div>
-      <div className="investments-sheet-frame" style={{ width: A4_WIDTH * preview, height: A4_HEIGHT * preview }}>
-        <div className="investments-sheet" style={{ width: A4_WIDTH, height: A4_HEIGHT, transform: `scale(${preview})` }}>
+      <div className="investments-sheet-frame" style={{ width: `${A4_WIDTH_MM * preview}mm`, height: `${A4_HEIGHT_MM * preview}mm` }}>
+        <div className="investments-sheet" style={{ width: `${A4_WIDTH_MM}mm`, height: `${A4_HEIGHT_MM}mm`, transform: `scale(${preview})` }}>
           <header className="investments-sheet-header">
             <span className="investments-sheet-title">Laufende Veranlagungen</span>
             <span>Stand {today.format("DD.MM.YYYY")}</span>
@@ -335,7 +271,7 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
                   <div className="investments-sheet-column" key={index} style={{ width: layout.columnWidth, gap: SHEET_GAP }}>
                     {column.map((sectionIndex) => (
                       <section className="investments-group" key={sections[sectionIndex].name}>
-                        {renderTable(sections[sectionIndex], true)}
+                        {renderTable(sections[sectionIndex])}
                       </section>
                     ))}
                   </div>
@@ -357,7 +293,7 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
           <Typography.Title level={3} style={{ margin: 0 }}>Laufende Veranlagungen</Typography.Title>
           <Typography.Text type="secondary">Stand {today.format("DD.MM.YYYY")}</Typography.Text>
         </div>
-        {fullscreen ? null : scaleControl}
+        {fullscreen ? null : layoutControls}
       </div>
       <div
         className={fullscreen ? "investments-scroll investments-scroll-fullscreen" : "investments-scroll"}
@@ -365,17 +301,10 @@ export default function InvestmentsView({ accounts, groups, onBack }: {
         ref={scrollRef}
         aria-label="Laufende Veranlagungen nach Gruppen"
       >
-        {fullscreen ? <div className="investments-fullscreen-bar">{scaleControl}</div> : null}
+        {fullscreen ? <div className="investments-fullscreen-bar">{layoutControls}</div> : null}
         {sections.length === 0 ? (
           <Empty description="Keine laufenden Veranlagungen vorhanden" />
-        ) : pageMode ? sheet : (
-          <div className="investments-scale" ref={contentRef} style={{ zoom: scale / 100 }}>
-            {sections.map((section) => (
-              <section className="investments-group" key={section.name}>{renderTable(section)}</section>
-            ))}
-            {grandTotalBar}
-          </div>
-        )}
+        ) : sheet}
       </div>
     </div>
   );

@@ -281,3 +281,28 @@ test("forecast tables keep their rows visible and scroll into view at different 
     }
   }
 });
+
+test("Veranlagungen A4 preview follows the theme and keeps its landscape proportions", async ({ page }) => {
+  await launch(page, { future: true });
+  await page.getByRole("button", { name: "Veranlagungen öffnen" }).click();
+  await expect(page.getByRole("button", { name: "A4 quer" })).toHaveCount(0);
+  const sheet = page.locator(".investments-sheet");
+  const table = sheet.locator(".ant-table");
+  await expect(table).toContainText("Migration Bank");
+  const sheetWidth = await sheet.evaluate(element => parseFloat(getComputedStyle(element).width));
+  const sheetHeight = await sheet.evaluate(element => parseFloat(getComputedStyle(element).height));
+  expect(sheetWidth).toBeCloseTo(297 * 96 / 25.4, 1);
+  expect(sheetHeight).toBeCloseTo(210 * 96 / 25.4, 1);
+
+  await page.getByRole("button", { name: "Helles Theme", exact: true }).click();
+  await expect(table).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  const lightText = await sheet.evaluate(element => getComputedStyle(element).color);
+  await page.getByRole("button", { name: "Dunkles Theme", exact: true }).click();
+  await expect(sheet).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(sheet).toHaveCSS("box-shadow", "none");
+  await expect(table).toHaveCSS("background-color", "rgb(20, 20, 20)");
+  await expect(sheet).not.toHaveCSS("color", lightText);
+  await page.getByRole("button", { name: "Vollbild", exact: true }).click();
+  const box = await sheet.boundingBox();
+  expect(box!.width / box!.height).toBeCloseTo(297 / 210, 3);
+});
