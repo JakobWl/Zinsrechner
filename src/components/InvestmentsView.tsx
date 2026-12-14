@@ -32,13 +32,12 @@ export function investmentSections(accounts: Investment[], groups: Group[], toda
   const active = accounts.filter((account) =>
     account.startDatum.isValid() && account.endDatum.isValid() &&
     !account.startDatum.isAfter(today, "day") && !account.endDatum.isBefore(today, "day"),
-  );
-  const ordered = (items: Investment[]) => [...items].sort((a, b) =>
-    a.endDatum.valueOf() - b.endDatum.valueOf() || a.bankName.localeCompare(b.bankName, "de"),
+  ).sort((a, b) =>
+    a.bankName.localeCompare(b.bankName, "de") || a.endDatum.valueOf() - b.endDatum.valueOf(),
   );
   return [
-    ...groups.map((group) => ({ name: group.name, accounts: ordered(active.filter((account) => group.banks.includes(account.bankName))) })),
-    { name: "Nicht zugeordnet", accounts: ordered(active.filter((account) => !groups.some((group) => group.banks.includes(account.bankName)))) },
+    ...groups.map((group) => ({ name: group.name, accounts: active.filter((account) => group.banks.includes(account.bankName)) })),
+    { name: "Nicht zugeordnet", accounts: active.filter((account) => !groups.some((group) => group.banks.includes(account.bankName))) },
   ].filter((section) => section.accounts.length > 0);
 }
 

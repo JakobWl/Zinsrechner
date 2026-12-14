@@ -14,15 +14,17 @@ const accounts = [
 ];
 
 describe("Übersicht laufender Veranlagungen", () => {
-  it("filtert inklusive Stichtag, sortiert nach Ablauf und behandelt Mehrfach- und Nichtzuordnung", () => {
+  it("filtert inklusive Stichtag, sortiert nach Bank und dann nach Ablauf und behandelt Mehrfach- und Nichtzuordnung", () => {
     const sections = investmentSections(accounts, [{ name: "Erste", banks: ["A", "B"] }, { name: "Zweite", banks: ["A"] }], today);
     expect(sections.map((s) => s.name)).toEqual(["Erste", "Zweite", "Nicht zugeordnet"]);
     expect(sections.map((s) => s.accounts.map((a) => a.kontoNumber))).toEqual([
-      ["heute", "neu", "spät"], ["heute", "spät"], ["frei"],
+      ["heute", "spät", "neu"], ["heute", "spät"], ["frei"],
     ]);
   });
   it("fasst Anlagen ohne konfigurierte Gruppen als nicht zugeordnet zusammen", () => {
-    expect(investmentSections(accounts, [], today).map((s) => s.name)).toEqual(["Nicht zugeordnet"]);
+    const sections = investmentSections([...accounts].reverse(), [], today);
+    expect(sections.map((s) => s.name)).toEqual(["Nicht zugeordnet"]);
+    expect(sections[0].accounts.map((a) => a.bankName)).toEqual(["A", "A", "B", "C"]);
   });
 });
 
